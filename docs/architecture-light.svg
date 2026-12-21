@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
-  <title id="title">Bot Source of Truth architecture</title>
+  <title id="title">Grok Bot Second Brain architecture</title>
   <desc id="desc">Four-stage pipeline: Append-Only Event Log, Single-Writer Fact CLI, Deterministic Renderer, Fail-Closed Verifier. Real fact verify PASS and FAIL output.</desc>
   <rect x="0.5" y="0.5" width="959" height="299" rx="8" fill="#ffffff" stroke="#d0d7de"/>
   <rect x="20" y="16" width="209" height="104" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
