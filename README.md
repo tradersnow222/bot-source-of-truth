@@ -1,4 +1,4 @@
-# Bot Source of Truth
+# Grok Bot Second Brain
 
 ## Problem
 
@@ -29,8 +29,8 @@ One shared source of truth for AI agent teams, plus a check that blocks reports 
 The sample team in [examples/synthetic_state](examples/synthetic_state) is made-up data.
 
 ```bash
-git clone https://github.com/tradersnow222/bot-source-of-truth.git
-cd bot-source-of-truth
+git clone https://github.com/tradersnow222/grok-bot-second-brain.git
+cd grok-bot-second-brain
 ln -s "$PWD/bin/fact" ~/.local/bin/fact     # or: pip install .
 
 fact list --state-dir examples/synthetic_state                      # what is true right now
