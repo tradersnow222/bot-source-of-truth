@@ -1,24 +1,32 @@
 # Bot Source of Truth
 
-One shared source of truth for AI agent teams, plus a check that blocks reports with wrong facts.
+## Problem
 
-## In 30 seconds
+Agents on a team drift apart. One cites a stale day count, another reports a draft as sent, and a third copies a due date as the event date. Each agent sounds sure, and a wrong report ships unless a checker compares it with the shared record.
 
-**What it is.** A shared notebook for a team of AI agents, plus a proofreader. Every agent writes down what actually happened, and every agent reads the same current facts back before it speaks.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.svg">
+  <img alt="Four-stage pipeline: Append-Only Event Log, Single-Writer Fact CLI, Deterministic Renderer, Fail-Closed Verifier, with real fact verify PASS and FAIL lines" src="docs/architecture-light.svg">
+</picture>
 
-**The problem.** Agents on a team drift apart. One remembers an invoice as due on the 10th, another says it was sent when it was only drafted, and a third repeats a number that went stale last week. Each agent sounds sure, and nobody notices until a customer does.
+## Fail-closed catch
 
-**The result.**
+Real output from the sample team in [examples/synthetic_state](examples/synthetic_state). A stale `8d` count is blocked; the record says `3d`.
 
-- Every agent reads the same current facts, not its own memory.
-- Reports with wrong dates, counts, statuses or version IDs are blocked before anyone sees them.
-- When a report is blocked, it says exactly which line is wrong and what the record says instead.
+```console
+$ { printf '%s\n' '- message.customer-update drafted 8d ago.'; bin/fact render --as-of 2026-12-11 --state-dir examples/synthetic_state; } > stale.md && bin/fact verify --as-of 2026-12-11 --state-dir examples/synthetic_state --report stale.md
+FAIL line 1: day count '8d' disagrees with canonical 3d for message.customer-update
+fact verify: 1 mismatch(es); report blocked
+$ echo $?
+1
+```
 
-Nothing to install beyond Python, and no services to run.
+One shared source of truth for AI agent teams, plus a check that blocks reports with wrong facts. Python 3.10 or newer, standard library only.
 
 ## Quick start
 
-Python 3.10 or newer, standard library only. The sample team in [examples/synthetic_state](examples/synthetic_state) is made-up data.
+The sample team in [examples/synthetic_state](examples/synthetic_state) is made-up data.
 
 ```bash
 git clone https://github.com/tradersnow222/bot-source-of-truth.git
@@ -50,6 +58,10 @@ python3 -m unittest discover -s tests -v
 ## How it works
 
 Agents write facts. The log is the source of truth. The checker decides what ships.
+
+- Every agent reads the same current facts, not its own memory.
+- Reports with wrong dates, counts, statuses or version IDs are blocked before anyone sees them.
+- When a report is blocked, it says exactly which line is wrong and what the record says instead.
 
 1. **Read.** Before citing any date, count or status, an agent runs `fact get <key>`.
 2. **Record.** After something happens, the agent runs `fact set` with proof: a message ID, a file path, a URL, a commit ID, or quoted words. Plans like "will send" are refused.

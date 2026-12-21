@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" role="img" aria-labelledby="title desc">
+  <title id="title">Bot Source of Truth architecture</title>
+  <desc id="desc">Four-stage pipeline: Append-Only Event Log, Single-Writer Fact CLI, Deterministic Renderer, Fail-Closed Verifier. Real fact verify PASS and FAIL output.</desc>
+  <rect x="0.5" y="0.5" width="959" height="299" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <rect x="20" y="16" width="209" height="104" rx="6" fill="#161b22" stroke="#30363d"/>
+  <text x="124.5" y="38" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#38bdf8">1</text>
+  <text x="124.5" y="64" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Append-Only</text>
+  <text x="124.5" y="84" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Event Log</text>
+  <text x="124.5" y="106" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="11" fill="#8b949e">events.jsonl</text>
+  <line x1="234" y1="68.0" x2="245" y2="68.0" stroke="#38bdf8" stroke-width="2"/>
+  <polygon points="245,63.0 253,68.0 245,73.0" fill="#38bdf8"/>
+  <rect x="257" y="16" width="209" height="104" rx="6" fill="#161b22" stroke="#30363d"/>
+  <text x="361.5" y="38" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#38bdf8">2</text>
+  <text x="361.5" y="64" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Single-Writer</text>
+  <text x="361.5" y="84" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Fact CLI</text>
+  <text x="361.5" y="106" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="11" fill="#8b949e">fact set / fact get</text>
+  <line x1="471" y1="68.0" x2="482" y2="68.0" stroke="#38bdf8" stroke-width="2"/>
+  <polygon points="482,63.0 490,68.0 482,73.0" fill="#38bdf8"/>
+  <rect x="494" y="16" width="209" height="104" rx="6" fill="#161b22" stroke="#30363d"/>
+  <text x="598.5" y="38" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#38bdf8">3</text>
+  <text x="598.5" y="64" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Deterministic</text>
+  <text x="598.5" y="84" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Renderer</text>
+  <text x="598.5" y="106" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="11" fill="#8b949e">fact render</text>
+  <line x1="708" y1="68.0" x2="719" y2="68.0" stroke="#38bdf8" stroke-width="2"/>
+  <polygon points="719,63.0 727,68.0 719,73.0" fill="#38bdf8"/>
+  <rect x="731" y="16" width="209" height="104" rx="6" fill="#161b22" stroke="#30363d"/>
+  <text x="835.5" y="38" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#38bdf8">4</text>
+  <text x="835.5" y="64" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Fail-Closed</text>
+  <text x="835.5" y="84" text-anchor="middle" font-family="IBM Plex Sans, ui-sans-serif, system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Verifier</text>
+  <text x="835.5" y="106" text-anchor="middle" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="11" fill="#8b949e">fact verify</text>
+  <rect x="20" y="136" width="920" height="148" rx="6" fill="#010409" stroke="#30363d"/>
+  <text x="36" y="176" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="12" fill="#8b949e">$ fact verify --as-of 2026-12-11 --state-dir examples/synthetic_state --report report.md</text>
+  <text x="36" y="198" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="13" fill="#22c55e">PASS report matches canonical state as_of=2026-12-11</text>
+  <text x="36" y="236" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="12" fill="#8b949e">$ fact verify --as-of 2026-12-11 --state-dir examples/synthetic_state --report stale.md</text>
+  <text x="36" y="258" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, Liberation Mono, monospace" font-size="13" fill="#ef4444">FAIL line 1: day count '8d' disagrees with canonical 3d for message.customer-update  exit 1</text>
+</svg>
