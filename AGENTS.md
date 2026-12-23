@@ -12,6 +12,11 @@ Guide for agents that read or write team state with `fact`, and for agents contr
 4. Never edit `facts.md` or `events.jsonl` by hand. `facts.md` is regenerated and read-only.
 5. For any report: paste `fact render --as-of YYYY-MM-DD` verbatim, write prose that mentions entries by key,
    then run `fact verify --as-of YYYY-MM-DD --report draft.md`. Send only on exit 0. On exit 1, fix every FAIL line.
+6. When a key should leave current state, the owner runs
+   `fact retire KEY --actor YOU --event-date YYYY-MM-DD --evidence msg-123`.
+   The log stays append-only. Retired keys leave `facts.md`, `fact list`, and `fact render`.
+   A later `fact set` by the owner may restore the key, subject to the row cap.
+   `fact verify` fails closed if a report names a retired key.
 
 ## Contributing
 

@@ -66,12 +66,13 @@ Agents write facts. The log is the source of truth. The checker decides what shi
 1. **Read.** Before citing any date, count or status, an agent runs `fact get <key>`.
 2. **Record.** After something happens, the agent runs `fact set` with proof: a message ID, a file path, a URL, a commit ID, or quoted words. Plans like "will send" are refused.
 3. **Own.** The first agent to write a key owns it. Another agent cannot overwrite it.
-4. **Render.** `fact render` prints a table of the current facts, with exact dates and day counts worked out by the tool, not typed by a model.
-5. **Verify.** The agent pastes that table into its draft report. `fact verify` compares the whole draft with the record. Exit 0 means send. Exit 1 means fix every FAIL line first.
+4. **Retire.** The owner runs `fact retire` when a key should leave current state. The event is appended; earlier events stay. A later `fact set` by the owner may restore the key, subject to the 39-row cap.
+5. **Render.** `fact render` prints a table of the current facts, with exact dates and day counts worked out by the tool, not typed by a model.
+6. **Verify.** The agent pastes that table into its draft report. `fact verify` compares the whole draft with the record. Exit 0 means send. Exit 1 means fix every FAIL line first. A report that names a retired key fails closed.
 
 ```mermaid
 flowchart LR
-  A["Agents: fact set with evidence"] --> B["Source of truth: validate, check ownership, append to events.jsonl"]
+  A["Agents: fact set or fact retire with evidence"] --> B["Source of truth: validate, check ownership, append to events.jsonl"]
   B --> C["facts.md (generated, read-only)"]
   B --> D["fact render: canonical block"]
   D --> E["Draft report with the block pasted verbatim"]
@@ -84,8 +85,9 @@ flowchart LR
 |---|---|---|---|
 | 1. Read | What is true for this item right now? | The record | `fact get <key>`, `fact list` |
 | 2. Record | Did it happen, and what proves it? | The schema and the item's owner | `fact set <key> ...` |
-| 3. Render | What should the report show? | The renderer, from the record | `fact render --as-of <date>` |
-| 4. Verify | Does the draft match the record? | The checker, which fails closed | `fact verify --as-of <date> --report draft.md` |
+| 3. Retire | Should this key leave current state? | The item's owner | `fact retire <key> ...` |
+| 4. Render | What should the report show? | The renderer, from the record | `fact render --as-of <date>` |
+| 5. Verify | Does the draft match the record? | The checker, which fails closed | `fact verify --as-of <date> --report draft.md` |
 
 ## Deep dives
 
@@ -186,13 +188,13 @@ Each one comes from a model typing a fact it should have copied. This tool remov
 
 <details><summary>Event types, fields and verifier rules</summary>
 
-**Event types:** `outreach_sent` (status `sent`), `application_submitted` (`submitted`), `decision_set` (`decided`), `payment_draft` (`drafted`, with `event_date` as the actual draft date and an optional, separate `due_date`), and `fact_set` (any non-plan status).
+**Event types:** `outreach_sent` (status `sent`), `application_submitted` (`submitted`), `decision_set` (`decided`), `payment_draft` (`drafted`, with `event_date` as the actual draft date and an optional, separate `due_date`), `fact_set` (any non-plan status), and `fact_retired` (status `retired`, written by `fact retire`).
 
 **Every event has** `id`, `ts` (ISO-8601 UTC), `event_date` (YYYY-MM-DD), `type`, `key`, `actor`, `status`, `evidence`, plus at least one of `value`, `summary`, `target`, `commit_sha`, `due_date`.
 
 **Evidence** must be concrete: quoted user words, a message ID, a file path, a URL, or a commit ID. A `payment_draft` needs a draft or message ID, a path, or a URL.
 
-**Verifier rules for prose:** mention entries by key. On a line that names a key, every date must be that key's `event_date` (or its `due_date` right after the word "due"), every day count must match, every status word must match (`not sent` is fine), and every commit ID must be a prefix of the recorded one. The `as_of` date is always allowed. A missing block, more than one block, a block with a different `as_of`, or an edited or unknown row fails. Anything uncertain fails; fail closed is the point.
+**Verifier rules for prose:** mention entries by key. On a line that names a key, every date must be that key's `event_date` (or its `due_date` right after the word "due"), every day count must match, every status word must match (`not sent` is fine), and every commit ID must be a prefix of the recorded one. The `as_of` date is always allowed. A missing block, more than one block, a block with a different `as_of`, or an edited or unknown row fails. Naming a retired key fails. Anything uncertain fails; fail closed is the point.
 
 </details>
 
@@ -203,6 +205,7 @@ Each one comes from a model typing a fact it should have copied. This tool remov
 | `fact init` | Create an empty `events.jsonl` and `facts.md`. |
 | `fact get <key> [--json]` | Print the current event for a key. Exit 1 if the key does not exist. |
 | `fact set <key> ...` | Append an event for a key. Exit 2 on a rejected write. |
+| `fact retire <key> --event-date YYYY-MM-DD --evidence ...` | Append a retire event. The key leaves the current table. Exit 2 on a rejected write. |
 | `fact list` | Print the current facts table. |
 | `fact render [--as-of YYYY-MM-DD]` | Print the canonical block a report must paste verbatim. |
 | `fact verify [--as-of YYYY-MM-DD] [--report PATH]` | Check a draft report (a file, or stdin). Exit 0 on PASS, exit 1 on FAIL. |
@@ -214,9 +217,9 @@ Every command takes `--state-dir` to choose the state folder.
 <details><summary>Under the hood: architecture, modules and compatibility names</summary>
 
 ```text
- agents ──fact set──▶ schema.validate ──▶ store.append ──▶ events.jsonl  (append-only, flock)
+ agents ──fact set/retire──▶ schema.validate ──▶ store.append ──▶ events.jsonl  (append-only, flock)
                        evidence, plans,     ownership,          │
-                       exact dates          <40-row cap         ├──▶ facts.md  (generated; fact init and fact set chmod it 0444)
+                       exact dates          <40-row cap         ├──▶ facts.md  (generated; fact init, fact set, and fact retire chmod it 0444)
                                                                  │
  agents ◀─fact render── render.render(as_of) ◀───────────────────┘
           (paste verbatim)
@@ -226,29 +229,29 @@ Every command takes `--state-dir` to choose the state folder.
 | Module | Job |
 |---|---|
 | `agent_team_state/schema.py` | Event types, required fields, concrete-evidence rules, plan-vs-outcome rejection, strict dates. |
-| `agent_team_state/store.py` | Append-only `events.jsonl`, `fcntl.flock` on `.state.lock`, first writer owns a key, atomic read-only `facts.md` capped at 39 rows. |
-| `agent_team_state/render.py` | Deterministic Markdown table with exact dates and integer day counts inside canonical markers. |
-| `agent_team_state/verify.py` | Fails closed on a missing or edited block, missing entries, approximate dates, and prose that disagrees on a date, day count, status, or commit ID. |
-| `agent_team_state/cli.py` | `fact init \| get \| set \| list \| render \| verify`. |
+| `agent_team_state/store.py` | Append-only `events.jsonl`, `fcntl.flock` on `.state.lock`, first writer owns a key, retire appends a `fact_retired` event, atomic read-only `facts.md` capped at 39 rows. |
+| `agent_team_state/render.py` | Deterministic Markdown table with exact dates and integer day counts inside canonical markers. Retired keys are left out of the current view. |
+| `agent_team_state/verify.py` | Fails closed on a missing or edited block, missing entries, retired keys, approximate dates, and prose that disagrees on a date, day count, status, or commit ID. |
+| `agent_team_state/cli.py` | `fact init \| get \| set \| retire \| list \| render \| verify`. |
 
 **Compatibility names.** The Python package keeps its original name, `agent_team_state`, the command stays `fact`, and two environment variables keep their original names so existing setups keep working:
 
 | Setting | Meaning |
 |---|---|
 | `AGENT_TEAM_STATE_DIR` | State directory when `--state-dir` is not given. Default `/workspace/team/state`. |
-| `AGENT_TEAM_ACTOR` | Default `--actor` for `fact set`. |
+| `AGENT_TEAM_ACTOR` | Default `--actor` for `fact set` and `fact retire`. |
 
 </details>
 
 <details><summary>Design choices and tests</summary>
 
 - **Zero dependencies.** Standard library only, so it runs anywhere with Python 3.10+ and nothing to install or audit.
-- **Append-only.** History is never rewritten; the current value is the latest event per key.
-- **Single writer per key.** Ownership conflicts fail loudly instead of racing.
-- **Small surface.** `facts.md` stays under 40 rows so it fits in an agent's context.
+- **Append-only.** History is never rewritten; the current value is the latest live event per key. `fact retire` appends a retire event and drops the key from the current view.
+- **Single writer per key.** Ownership conflicts fail loudly instead of racing. Only the owner can retire a key.
+- **Small surface.** `facts.md` stays under 40 rows so it fits in an agent's context. Retire a key before adding another at the cap.
 - **Fail closed.** The verifier would rather block a correct report than pass a wrong one.
 
-The test suite proves `fact verify` fails on anonymized versions of all five mistakes above and passes on exact rendered reports. It also covers evidence rules, plan rejection, `flock`, ownership, the read-only `facts.md` cap, and the CLI end to end. All example data is synthetic.
+The test suite proves `fact verify` fails on anonymized versions of all five mistakes above and passes on exact rendered reports. It also covers evidence rules, plan rejection, `flock`, ownership, retire, the read-only `facts.md` cap, and the CLI end to end. All example data is synthetic.
 
 </details>
 

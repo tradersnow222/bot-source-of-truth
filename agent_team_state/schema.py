@@ -2,13 +2,16 @@
 import re
 from datetime import date
 
-EVENT_TYPES = ("outreach_sent", "payment_draft", "application_submitted", "decision_set", "fact_set")
+EVENT_TYPES = ("outreach_sent", "payment_draft", "application_submitted", "decision_set", "fact_set",
+               "fact_retired")
+SET_TYPES = tuple(kind for kind in EVENT_TYPES if kind != "fact_retired")
 # Typed outcome events may only carry the status that proves the outcome happened.
 OUTCOME_STATUS = {
     "outreach_sent": "sent",
     "payment_draft": "drafted",
     "application_submitted": "submitted",
     "decision_set": "decided",
+    "fact_retired": "retired",
 }
 PLAN_STATUSES = {"planned", "pending", "scheduled", "todo", "tbd", "intended", "queued", "will_send"}
 PLAN_PHRASES = re.compile(
