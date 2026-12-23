@@ -71,24 +71,44 @@ class Store:
     def append(self, **fields):
         """Validate and append one event; regenerate facts.md. Returns the stored event."""
         with self.lock():
+            return self._append_event(self._load(), fields)
+
+    def retire(self, **fields):
+        """Append a retire event for a live key. Earlier events stay in the log."""
+        with self.lock():
             events = self._load()
-            cur = current(events)
-            ev = {k: v for k, v in fields.items() if v not in (None, "")}
-            ev["id"] = f"evt-{len(events) + 1:06d}"
-            ev["ts"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            validate(ev)
-            owner = next((e["actor"] for e in events if e["key"] == ev["key"]), None)
-            if owner and owner != ev["actor"]:
-                raise OwnershipError(f"key {ev['key']!r} is owned by {owner!r}; {ev['actor']!r} cannot write it")
-            if ev["key"] not in cur and len(cur) >= MAX_ROWS:
-                raise CapacityError(f"facts.md is capped below 40 rows ({MAX_ROWS} keys); retire a key first")
-            with open(self.events_path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(ev, sort_keys=True) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
-            events.append(ev)
-            self._write_facts(events)
-            return ev
+            key = fields.get("key")
+            if not any(ev["key"] == key for ev in events):
+                raise ValidationError(f"cannot retire unknown key {key!r}")
+            if key not in current(events):
+                raise ValidationError(f"key {key!r} is already retired")
+            payload = dict(fields)
+            payload["type"] = "fact_retired"
+            payload["status"] = "retired"
+            if not any(payload.get(name) for name in ("value", "summary", "target", "commit_sha", "due_date")):
+                payload["value"] = "retired"
+            return self._append_event(events, payload, retiring=True)
+
+    def _append_event(self, events, fields, retiring=False):
+        cur = current(events)
+        ev = {k: v for k, v in fields.items() if v not in (None, "")}
+        ev["id"] = f"evt-{len(events) + 1:06d}"
+        ev["ts"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        validate(ev)
+        if ev["type"] == "fact_retired" and not retiring:
+            raise ValidationError("retire a key with fact retire, not fact set")
+        owner = next((e["actor"] for e in events if e["key"] == ev["key"]), None)
+        if owner and owner != ev["actor"]:
+            raise OwnershipError(f"key {ev['key']!r} is owned by {owner!r}; {ev['actor']!r} cannot write it")
+        if ev["type"] != "fact_retired" and ev["key"] not in cur and len(cur) >= MAX_ROWS:
+            raise CapacityError(f"facts.md is capped below 40 rows ({MAX_ROWS} keys); retire a key first")
+        with open(self.events_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(ev, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        events.append(ev)
+        self._write_facts(events)
+        return ev
 
     def _write_facts(self, events):
         """Atomically replace facts.md with a fresh read-only copy."""

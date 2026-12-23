@@ -1,4 +1,4 @@
-"""fact: get | set | list | render | verify | init."""
+"""fact: get | set | retire | list | render | verify | init."""
 import argparse
 import json
 import os
@@ -6,7 +6,7 @@ import sys
 from datetime import date
 
 from .render import render, table
-from .schema import EVENT_TYPES, ValidationError, parse_date
+from .schema import SET_TYPES, ValidationError, parse_date
 from .store import DEFAULT_STATE_DIR, CapacityError, OwnershipError, Store
 from .verify import verify
 
@@ -30,13 +30,20 @@ def build_parser():
 
     p = sub.add_parser("set", parents=[common], help="append an event for a key")
     p.add_argument("key")
-    p.add_argument("--type", default="fact_set", choices=EVENT_TYPES)
+    p.add_argument("--type", default="fact_set", choices=SET_TYPES)
     p.add_argument("--actor", default=os.environ.get("AGENT_TEAM_ACTOR"), help="writer (env AGENT_TEAM_ACTOR)")
     p.add_argument("--status", required=True)
     p.add_argument("--event-date", required=True, help="date it actually happened, YYYY-MM-DD")
     p.add_argument("--evidence", required=True, help="quoted words, message ID, path, URL, or commit SHA")
     for field in ("value", "summary", "target", "due-date", "commit-sha"):
         p.add_argument(f"--{field}")
+
+    p = sub.add_parser("retire", parents=[common], help="retire a live key from the current facts table")
+    p.add_argument("key")
+    p.add_argument("--actor", default=os.environ.get("AGENT_TEAM_ACTOR"), help="writer (env AGENT_TEAM_ACTOR)")
+    p.add_argument("--event-date", required=True, help="date it actually happened, YYYY-MM-DD")
+    p.add_argument("--evidence", required=True, help="quoted words, message ID, path, URL, or commit SHA")
+    p.add_argument("--value", help="optional reason; default 'retired'")
 
     for name, text in (("render", "print the canonical block"), ("verify", "check a draft report")):
         p = sub.add_parser(name, parents=[common], help=text)
@@ -73,6 +80,10 @@ def main(argv=None):
                               summary=args.summary, target=args.target, due_date=args.due_date,
                               commit_sha=args.commit_sha)
             print(f"recorded {ev['id']} {ev['key']} {ev['status']} {ev['event_date']}")
+        elif args.cmd == "retire":
+            ev = store.retire(key=args.key, actor=args.actor or "", event_date=args.event_date,
+                              evidence=args.evidence, value=args.value)
+            print(f"retired {ev['id']} {ev['key']} {ev['event_date']}")
         elif args.cmd == "render":
             sys.stdout.write(render(store.current(), _as_of(args.as_of)))
         elif args.cmd == "verify":

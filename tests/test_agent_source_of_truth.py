@@ -129,6 +129,65 @@ class StoreTests(TempStateCase):
         self.store.append(key="note.k00", type="fact_set", actor="a", status="updated",
                           event_date="2026-12-11", value="y", evidence="msg-2")
 
+    def test_retire_drops_key_from_current_view_and_keeps_the_log(self):
+        seed(self.store)
+        before = self.store.events()
+        retired = self.store.retire(key="form.vendor-signup", actor="forms-agent",
+                                    event_date="2026-12-11", evidence="msg-6100")
+        events = self.store.events()
+        self.assertEqual(events[:5], before)
+        self.assertEqual(retired["type"], "fact_retired")
+        self.assertEqual(retired["status"], "retired")
+        self.assertEqual(len(events), 6)
+        self.assertNotIn("form.vendor-signup", self.store.current())
+        with open(self.store.facts_path) as fh:
+            text = fh.read()
+        self.assertNotIn("form.vendor-signup", text)
+        self.assertIn("Current rows: 4 (cap 39)", text)
+
+    def test_only_owner_can_retire_a_key(self):
+        seed(self.store)
+        with self.assertRaises(OwnershipError):
+            self.store.retire(key="form.vendor-signup", actor="release-agent",
+                              event_date="2026-12-11", evidence="msg-6100")
+        self.assertIn("form.vendor-signup", self.store.current())
+
+    def test_retire_unknown_or_already_retired_key_fails(self):
+        seed(self.store)
+        with self.assertRaises(ValidationError) as unknown:
+            self.store.retire(key="note.missing", actor="ops-agent",
+                              event_date="2026-12-11", evidence="msg-6100")
+        self.assertIn("unknown key", str(unknown.exception))
+        self.store.retire(key="form.vendor-signup", actor="forms-agent",
+                          event_date="2026-12-11", evidence="msg-6100")
+        with self.assertRaises(ValidationError) as again:
+            self.store.retire(key="form.vendor-signup", actor="forms-agent",
+                              event_date="2026-12-12", evidence="msg-6101")
+        self.assertIn("already retired", str(again.exception))
+
+    def test_retire_frees_a_row_and_owner_can_restore_under_the_cap(self):
+        for i in range(MAX_ROWS):
+            self.store.append(key=f"note.k{i:02d}", type="fact_set", actor="a", status="recorded",
+                              event_date="2026-12-11", value=str(i), evidence="msg-1")
+        with self.assertRaises(CapacityError):
+            self.store.append(key="note.k39", type="fact_set", actor="a", status="recorded",
+                              event_date="2026-12-11", value="x", evidence="msg-1")
+        self.store.retire(key="note.k00", actor="a", event_date="2026-12-12", evidence="msg-2")
+        self.store.append(key="note.k39", type="fact_set", actor="a", status="recorded",
+                          event_date="2026-12-12", value="new", evidence="msg-3")
+        self.assertEqual(len(self.store.current()), MAX_ROWS)
+        with self.assertRaises(CapacityError):
+            self.store.append(key="note.k00", type="fact_set", actor="a", status="recorded",
+                              event_date="2026-12-12", value="back", evidence="msg-4")
+        self.store.retire(key="note.k39", actor="a", event_date="2026-12-12", evidence="msg-5")
+        restored = self.store.append(key="note.k00", type="fact_set", actor="a", status="recorded",
+                                     event_date="2026-12-12", value="back", evidence="msg-6")
+        self.assertEqual(restored["value"], "back")
+        self.assertIn("note.k00", self.store.current())
+        with self.assertRaises(OwnershipError):
+            self.store.append(key="note.k00", type="fact_set", actor="b", status="recorded",
+                              event_date="2026-12-12", value="stolen", evidence="msg-7")
+
     def test_writer_waits_for_flock(self):
         done = threading.Event()
 
@@ -198,6 +257,21 @@ class VerifyTests(TempStateCase):
                  "- release.v1 merged at 3f9c2ab.\n")
         self.assertEqual(self.check(prose + self.block), [])
 
+    def test_report_that_mentions_a_retired_key_fails_closed(self):
+        old_block = self.block
+        self.store.retire(key="form.vendor-signup", actor="forms-agent",
+                          event_date="2026-12-11", evidence="msg-6100")
+        events = self.store.events()
+        live = render(self.store.current(), AS_OF)
+        stale_block = verify(old_block, events, AS_OF)
+        self.assertTrue(stale_block, "verify must fail closed")
+        self.assertTrue(any("retired entry 'form.vendor-signup'" in e for e in stale_block), stale_block)
+        prose = "- form.vendor-signup submitted 2026-12-09.\n" + live
+        mentioned = verify(prose, events, AS_OF)
+        self.assertTrue(mentioned, "verify must fail closed")
+        self.assertTrue(any("retired key 'form.vendor-signup'" in e for e in mentioned), mentioned)
+        self.assertEqual(verify(live, events, AS_OF), [])
+
 
 class CliTests(TempStateCase):
     def fact(self, *args, stdin=None):
@@ -228,6 +302,35 @@ class CliTests(TempStateCase):
                           "--evidence", "msg-9")
         self.assertEqual(theft.returncode, 2)
         self.assertIn("owned by 'ops-agent'", theft.stderr)
+
+    def test_retire_cli(self):
+        self.assertEqual(self.fact("init").returncode, 0)
+        created = self.fact("set", "note.sample", "--actor", "ops-agent", "--status", "recorded",
+                            "--event-date", "2026-12-11", "--value", "sample", "--evidence", "msg-1001")
+        self.assertEqual(created.returncode, 0, created.stderr)
+        stolen = self.fact("retire", "note.sample", "--actor", "other-agent",
+                           "--event-date", "2026-12-12", "--evidence", "msg-1002")
+        self.assertEqual(stolen.returncode, 2)
+        self.assertIn("owned by 'ops-agent'", stolen.stderr)
+        missing = self.fact("retire", "note.missing", "--actor", "ops-agent",
+                            "--event-date", "2026-12-12", "--evidence", "msg-1002")
+        self.assertEqual(missing.returncode, 2)
+        self.assertIn("unknown key", missing.stderr)
+        retired = self.fact("retire", "note.sample", "--actor", "ops-agent",
+                            "--event-date", "2026-12-12", "--evidence", "msg-1003")
+        self.assertEqual(retired.returncode, 0, retired.stderr)
+        self.assertIn("retired evt-000002 note.sample 2026-12-12", retired.stdout)
+        self.assertEqual(self.fact("get", "note.sample").returncode, 1)
+        self.assertNotIn("note.sample", self.fact("list").stdout)
+        self.assertNotIn("note.sample", self.fact("render", "--as-of", "2026-12-12").stdout)
+        again = self.fact("retire", "note.sample", "--actor", "ops-agent",
+                          "--event-date", "2026-12-12", "--evidence", "msg-1004")
+        self.assertEqual(again.returncode, 2)
+        self.assertIn("already retired", again.stderr)
+        restored = self.fact("set", "note.sample", "--actor", "ops-agent", "--status", "recorded",
+                             "--event-date", "2026-12-12", "--value", "back", "--evidence", "msg-1005")
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertIn("value: back", self.fact("get", "note.sample").stdout)
 
     def test_state_dir_flag(self):
         out = self.fact("list", "--state-dir", self.store.dir)

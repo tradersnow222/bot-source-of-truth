@@ -1,7 +1,7 @@
 """Fail-closed verification of a draft report against the canonical state."""
 import re
 
-from .render import BEGIN, current, days_since, render, row_cells, table
+from .render import BEGIN, current, days_since, render, retired_keys, row_cells, table
 from .schema import OUTCOME_STATUS, PLAN_STATUSES
 
 MON = (r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
@@ -41,7 +41,7 @@ def _md(iso):
     return int(iso[5:7]), int(iso[8:10])
 
 
-def _check_block(report, cur, as_of):
+def _check_block(report, cur, as_of, gone=()):
     errors = []
     blocks = BLOCK_RE.findall(report)
     if not blocks:
@@ -63,7 +63,10 @@ def _check_block(report, cur, as_of):
         elif got_rows[key] != want:
             errors.append(f"canonical row {key!r} modified:\n  expected: {want}\n  got:      {got_rows[key]}")
     for key in sorted(set(got_rows) - set(cur)):
-        errors.append(f"canonical block lists unknown entry {key!r}")
+        if key in gone:
+            errors.append(f"canonical block lists retired entry {key!r}")
+        else:
+            errors.append(f"canonical block lists unknown entry {key!r}")
     return errors, BLOCK_RE.sub("", report)
 
 
@@ -118,10 +121,20 @@ def _check_line(n, line, cur, as_of):
     return errors
 
 
+def _retired_mentions(n, line, gone):
+    errors = []
+    for key in sorted(gone, key=len, reverse=True):
+        if re.search(rf"(?<![\w.-]){re.escape(key)}(?![\w-])", line):
+            errors.append(f"line {n}: retired key {key!r} is not in current state")
+    return errors
+
+
 def verify(report, events, as_of):
     """Return a list of mismatch diagnostics; empty means the report may ship."""
     cur = current(events)
-    errors, prose = _check_block(report, cur, as_of)
+    gone = retired_keys(events)
+    errors, prose = _check_block(report, cur, as_of, gone)
     for n, line in enumerate(prose.splitlines(), 1):
+        errors.extend(_retired_mentions(n, line, gone))
         errors.extend(_check_line(n, line, cur, as_of))
     return errors
